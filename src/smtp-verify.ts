@@ -1,6 +1,7 @@
 import * as dns from "dns";
 import * as net from "net";
 import * as crypto from "crypto";
+import * as os from "os";
 
 export interface SmtpVerificationResult {
   email: string;
@@ -8,8 +9,10 @@ export interface SmtpVerificationResult {
   quality_score: number | null;
 }
 
-const EHLO_DOMAIN = process.env.EHLO_DOMAIN || "leadengine.co.uk";
+const EHLO_DOMAIN = process.env.EHLO_DOMAIN || os.hostname();
 const SMTP_TIMEOUT_MS = parseInt(process.env.SMTP_TIMEOUT_MS || "10000", 10);
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Caches (1hr TTL)
 const mxCache = new Map<string, { records: dns.MxRecord[]; expires: number }>();
@@ -29,6 +32,21 @@ async function resolveMx(domain: string): Promise<dns.MxRecord[]> {
     mxCache.set(domain, { records: [], expires: Date.now() + CACHE_TTL_MS });
     return [];
   }
+}
+
+// Parse an SMTP reply buffer. A reply is only COMPLETE once a properly
+// terminated line matches `^\d{3} ` (three digits + SPACE = final line);
+// `\d{3}-` lines are continuations and a trailing line without CRLF is partial.
+export function parseSmtpReply(buffer: string): { complete: boolean; code: number; message: string } {
+  // Drop the trailing element: it is the not-yet-terminated partial line
+  // (or "" when the buffer ends in \r\n) — only fully received lines count.
+  const lines = buffer.split("\r\n").slice(0, -1);
+  for (const line of lines) {
+    if (/^\d{3} /.test(line)) {
+      return { complete: true, code: parseInt(line.slice(0, 3), 10), message: line.slice(4) };
+    }
+  }
+  return { complete: false, code: 0, message: "" };
 }
 
 function smtpProbe(mxHost: string, recipientEmail: string): Promise<{ code: number; message: string }> {
@@ -53,18 +71,11 @@ function smtpProbe(mxHost: string, recipientEmail: string): Promise<{ code: numb
     socket.on("data", (data) => {
       buffer += data.toString();
 
-      if (!buffer.endsWith("\r\n")) return;
-
-      const lines = buffer.trim().split("\r\n");
-      const lastLine = lines[lines.length - 1];
-      const code = parseInt(lastLine.substring(0, 3), 10);
-      const msg = lastLine.substring(4);
+      // Only advance the state machine on a COMPLETE reply — multiline
+      // greetings/EHLO (Gmail/Outlook) and TCP-split packets stay buffered.
+      const { complete, code, message: msg } = parseSmtpReply(buffer);
+      if (!complete) return;
       buffer = "";
-
-      if (isNaN(code)) {
-        done(-1, "invalid response");
-        return;
-      }
 
       switch (step) {
         case 0: // Server greeting
@@ -140,7 +151,13 @@ export async function verifyEmail(email: string): Promise<SmtpVerificationResult
 
   // Direct SMTP probe
   try {
-    const { code, message } = await smtpProbe(mxHost, email);
+    let { code, message } = await smtpProbe(mxHost, email);
+
+    // Greylisting: a first-time sender often gets a transient 4xx. Wait and retry once.
+    if (code >= 400 && code < 500) {
+      await sleep(2000);
+      ({ code, message } = await smtpProbe(mxHost, email));
+    }
 
     if (code >= 200 && code < 300) {
       return { email, status: "valid", quality_score: 1 };
@@ -149,7 +166,7 @@ export async function verifyEmail(email: string): Promise<SmtpVerificationResult
     } else if (code === -1 && message === "timeout") {
       return { email, status: "error", quality_score: null };
     } else {
-      // 4xx or other — check for permanent rejection language
+      // Still 4xx (or other) — permanent-rejection language means invalid, else error
       const msg = message.toLowerCase();
       if (msg.includes("permanent") || msg.includes("invalid address") || msg.includes("does not exist") || msg.includes("no such user")) {
         return { email, status: "invalid", quality_score: 0 };

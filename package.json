@@ -1,11 +1,12 @@
 {
-  "name": "@lead-engine/email-verifier",
+  "name": "email-verifier",
   "version": "1.0.0",
-  "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "npx tsx watch src/index.ts",
     "build": "npx tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "npx tsx --test test/*.test.ts"
   },
   "dependencies": {
     "express": "^4.21.0"
