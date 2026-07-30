@@ -1,7 +1,14 @@
 {
   "name": "email-verifier",
   "version": "1.0.0",
+  "description": "Email validator: syntax, DNS/MX, disposable/role/webmail, SPF/DMARC and an optional SMTP or API mailbox probe.",
   "license": "MIT",
+  "repository": "https://github.com/jackstewart254/email-verifier",
+  "main": "dist/validate.js",
+  "types": "dist/validate.d.ts",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev": "npx tsx watch src/index.ts",
     "build": "npx tsc",

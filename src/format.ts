@@ -25,7 +25,7 @@ export function isGibberish(local: string): boolean {
   const digits = s.match(/[0-9]/g)?.length ?? 0;
   const vowelRatio = vowels / s.length;
   const digitRatio = digits / s.length;
-  // 7+, y excluded — spares concatenated real surnames ("jackmcleanstewart") while still catching randoms
+  // 7+, y excluded — spares concatenated real surnames ("johnmcleansmith") while still catching randoms
   const longConsonantRun = /[bcdfghjklmnpqrstvwxz]{7,}/.test(s);
 
   return (

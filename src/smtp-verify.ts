@@ -1,7 +1,7 @@
-import * as dns from "dns";
 import * as net from "net";
 import * as crypto from "crypto";
 import * as os from "os";
+import { resolveMx } from "./mx";
 
 export interface SmtpVerificationResult {
   email: string;
@@ -14,25 +14,9 @@ const SMTP_TIMEOUT_MS = parseInt(process.env.SMTP_TIMEOUT_MS || "10000", 10);
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Caches (1hr TTL)
-const mxCache = new Map<string, { records: dns.MxRecord[]; expires: number }>();
+// Cache (1hr TTL) — MX lookups are cached in ./mx.
 const catchAllCache = new Map<string, { isCatchAll: boolean; expires: number }>();
 const CACHE_TTL_MS = 60 * 60 * 1000;
-
-async function resolveMx(domain: string): Promise<dns.MxRecord[]> {
-  const cached = mxCache.get(domain);
-  if (cached && cached.expires > Date.now()) return cached.records;
-
-  try {
-    const records = await dns.promises.resolveMx(domain);
-    records.sort((a, b) => a.priority - b.priority);
-    mxCache.set(domain, { records, expires: Date.now() + CACHE_TTL_MS });
-    return records;
-  } catch {
-    mxCache.set(domain, { records: [], expires: Date.now() + CACHE_TTL_MS });
-    return [];
-  }
-}
 
 // Parse an SMTP reply buffer. A reply is only COMPLETE once a properly
 // terminated line matches `^\d{3} ` (three digits + SPACE = final line);

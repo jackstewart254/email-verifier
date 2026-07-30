@@ -30,8 +30,8 @@ test("isGibberish flags randoms, spares real names", () => {
   assert.equal(isGibberish("8f3k9x2m1p"), true);
   assert.equal(isGibberish("kj3f9xqz"), true);
   assert.equal(isGibberish("john.smith"), false);
-  assert.equal(isGibberish("jack.mclean"), false);
-  assert.equal(isGibberish("jackmcleanstewart49"), false); // concatenated real surname, no separators
+  assert.equal(isGibberish("john.mclean"), false);
+  assert.equal(isGibberish("johnmcleansmith"), false); // concatenated real surname, no separators
   assert.equal(isGibberish("sales"), false);
   assert.equal(isGibberish("a.b"), false);
 });

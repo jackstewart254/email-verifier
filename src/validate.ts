@@ -78,6 +78,14 @@ function empty(email: string, normalized: string, extra: Partial<EmailValidation
   };
 }
 
+// Trust boundary: request bodies are unvalidated JSON, and a non-string reaching
+// .trim() below throws inside an async handler (Express 4 doesn't catch that — the
+// process exits). 320 = RFC 5321 max path, anything longer is not an address.
+export const MAX_EMAIL_LENGTH = 320;
+export function isEmailInput(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_EMAIL_LENGTH;
+}
+
 export async function validateEmail(email: string): Promise<EmailValidation> {
   const trimmed = email.trim();
   const parts = trimmed.split("@");
